@@ -1,0 +1,2362 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>PDI Baobabay - Sistema de Avaliação</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        
+        /* Estilos responsivos para mobile e tablet */
+        @media (max-width: 768px) {
+            body {
+                font-size: 14px;
+            }
+            h1 {
+                font-size: 1.75rem !important;
+            }
+            h2 {
+                font-size: 1.5rem !important;
+            }
+            h3 {
+                font-size: 1.25rem !important;
+            }
+            .card-shadow {
+                margin: 0.5rem;
+            }
+            /* Melhorar visualização de tabelas em mobile */
+            table {
+                font-size: 0.75rem;
+            }
+            /* Ajustar padding em mobile */
+            .px-6 {
+                padding-left: 0.75rem !important;
+                padding-right: 0.75rem !important;
+            }
+            .py-4 {
+                padding-top: 0.5rem !important;
+                padding-bottom: 0.5rem !important;
+            }
+            /* Scroll horizontal para tabelas */
+            .overflow-x-auto {
+                -webkit-overflow-scrolling: touch;
+            }
+        }
+        
+        @media (max-width: 640px) {
+            /* Ajustes para smartphones */
+            .text-4xl {
+                font-size: 1.5rem !important;
+            }
+            .text-3xl {
+                font-size: 1.25rem !important;
+            }
+            .text-2xl {
+                font-size: 1.125rem !important;
+            }
+            .text-xl {
+                font-size: 1rem !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Senhas de administrador (pode adicionar mais conforme necessário)
+        const SENHAS_ADMIN = [
+            'Baobabay@2026',
+            'Coordenador@2026',
+            'Admin@PDI2026'
+        ];
+
+        // Função para verificar se a senha é válida
+        const verificarSenhaAdmin = (senha) => {
+            return SENHAS_ADMIN.includes(senha);
+        };
+
+        // Lista de zonas disponíveis
+        const ZONAS = [
+            'Camama',
+            'Viana',
+            'Kilamba',
+            'Cidade',
+            'Talatona',
+            'Provincias',
+            'Sede'
+        ];
+
+        // Sistema de armazenamento local
+        const storage = {
+            async get(key) {
+                try {
+                    if (window.storage) {
+                        return await window.storage.get(key);
+                    }
+                } catch (e) {
+                    console.log('Using localStorage fallback');
+                }
+                const value = localStorage.getItem(key);
+                return value ? { key, value } : null;
+            },
+            async set(key, value) {
+                try {
+                    if (window.storage) {
+                        return await window.storage.set(key, value);
+                    }
+                } catch (e) {
+                    console.log('Using localStorage fallback');
+                }
+                localStorage.setItem(key, value);
+                return { key, value };
+            }
+        };
+
+        // Estrutura de dados dos cargos (mantida igual)
+        const cargosData = {
+            'Coordenador(a)': {
+                nome: 'Coordenador(a)',
+                categorias: [
+                    {
+                        nome: 'Cultura Corporativa e Valores',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'coord_c1',
+                                texto: '1. Consegue nomear os 4 valores fundamentais e seus conteúdos?',
+                                opcoes: [
+                                    { texto: 'Não consegue nomear todos', pontos: 0 },
+                                    { texto: 'Nomeia os 4 valores', pontos: 2 }
+                                ]
+                            },
+                            {
+                                id: 'coord_c2',
+                                texto: 'Explica o significado de cada palavra-chave:',
+                                opcoes: [
+                                    { texto: 'Menos de 2 explicações', pontos: 0 },
+                                    { texto: '3 explicações completas', pontos: 3 },
+                                    { texto: 'Todas as 4 explicações completas', pontos: 5 }
+                                ]
+                            },
+                            {
+                                id: 'coord_c3',
+                                texto: '2. Consegue dar exemplos de como utiliza valores no trabalho diário?',
+                                opcoes: [
+                                    { texto: 'Não apresenta exemplos', pontos: 0 },
+                                    { texto: 'Apresenta exemplos concretos', pontos: 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Conhecimento do Produto',
+                        peso: 30,
+                        perguntas: [
+                            {
+                                id: 'coord_p1',
+                                texto: '1. Domina conhecimento dos principais produtos de telefonia móvel em vendas:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'coord_p2',
+                                texto: '2. Domina conhecimento de outros produtos de telefonia móvel:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'coord_p3',
+                                texto: '3. Domina conhecimento de outros produtos de acessórios digitais:',
+                                opcoes: [
+                                    { texto: 'Menos de 60%', pontos: 0 },
+                                    { texto: '60% de domínio', pontos: 6 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Liderança e Profissionalismo',
+                        peso: 60,
+                        perguntas: [
+                            {
+                                id: 'coord_l1',
+                                texto: '1. Número de Lojas Gerenciadas:',
+                                opcoes: [
+                                    { texto: 'Menos de 5 lojas', pontos: 0 },
+                                    { texto: '5 ou mais lojas', pontos: 7 },
+                                    { texto: '8 ou mais lojas', pontos: 10 },
+                                    { texto: '16 ou mais lojas', pontos: 15 },
+                                    { texto: '16+ lojas com experiência em rotação de cargos', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'coord_l2',
+                                texto: '2. Habilidade na Aplicação de Software de Escritório (Word, Excel):',
+                                opcoes: [
+                                    { texto: 'Não usa adequadamente', pontos: 0 },
+                                    { texto: 'Usa Word/Excel para análises simples', pontos: 7 },
+                                    { texto: 'Usa fluentemente para analisar estoque e vendas', pontos: 10 },
+                                    { texto: 'Usa fluentemente + fornece sugestões de estratégias', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'coord_l3',
+                                texto: '3. Inglês como língua de trabalho:',
+                                opcoes: [
+                                    { texto: 'Não comunica em inglês', pontos: 0 },
+                                    { texto: 'Comunicação básica em inglês', pontos: 5 },
+                                    { texto: 'Inglês fluente', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'coord_l4',
+                                texto: '4. Proporção de gerentes Junior e Senior sob sua gestão:',
+                                opcoes: [
+                                    { texto: 'Não atende critérios', pontos: 0 },
+                                    { texto: 'Junior ≤50%, Senior ≥1 pessoa', pontos: 3 },
+                                    { texto: 'Junior ≤30%, Senior ≥2 pessoas', pontos: 10 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            'Supervisor': {
+                nome: 'Supervisor',
+                categorias: [
+                    {
+                        nome: 'Cultura Corporativa e Valores',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'sup_c1',
+                                texto: '1. Consegue nomear os 4 valores fundamentais e seus conteúdos?',
+                                opcoes: [
+                                    { texto: 'Não consegue nomear todos', pontos: 0 },
+                                    { texto: 'Nomeia os 4 valores', pontos: 2 }
+                                ]
+                            },
+                            {
+                                id: 'sup_c2',
+                                texto: 'Explica o significado de cada palavra-chave:',
+                                opcoes: [
+                                    { texto: 'Menos de 2 explicações', pontos: 0 },
+                                    { texto: '3 explicações completas', pontos: 3 },
+                                    { texto: 'Todas as 4 explicações completas', pontos: 5 }
+                                ]
+                            },
+                            {
+                                id: 'sup_c3',
+                                texto: '2. Consegue dar exemplos de como utiliza valores no trabalho diário?',
+                                opcoes: [
+                                    { texto: 'Não apresenta exemplos', pontos: 0 },
+                                    { texto: 'Apresenta exemplos concretos', pontos: 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Conhecimento do Produto',
+                        peso: 30,
+                        perguntas: [
+                            {
+                                id: 'sup_p1',
+                                texto: '1. Domina conhecimento dos principais produtos de telefonia móvel em vendas:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'sup_p2',
+                                texto: '2. Domina conhecimento de outros produtos de telefonia móvel:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'sup_p3',
+                                texto: '3. Domina conhecimento de outros produtos de acessórios digitais:',
+                                opcoes: [
+                                    { texto: 'Menos de 60%', pontos: 0 },
+                                    { texto: '60% de domínio', pontos: 6 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Liderança e Profissionalismo',
+                        peso: 60,
+                        perguntas: [
+                            {
+                                id: 'sup_l1',
+                                texto: '1. Número de Lojas Gerenciadas:',
+                                opcoes: [
+                                    { texto: 'Menos de 5 lojas', pontos: 0 },
+                                    { texto: '5 ou mais lojas', pontos: 7 },
+                                    { texto: '8 ou mais lojas', pontos: 10 },
+                                    { texto: '16 ou mais lojas', pontos: 15 },
+                                    { texto: '16+ lojas com experiência em rotação de cargos', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'sup_l2',
+                                texto: '2. Habilidade na Aplicação de Software de Escritório (Word, Excel):',
+                                opcoes: [
+                                    { texto: 'Não usa adequadamente', pontos: 0 },
+                                    { texto: 'Usa Word/Excel para análises simples', pontos: 7 },
+                                    { texto: 'Usa fluentemente para analisar estoque e vendas', pontos: 10 },
+                                    { texto: 'Usa fluentemente + fornece sugestões de estratégias', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'sup_l3',
+                                texto: '3. Inglês como língua de trabalho:',
+                                opcoes: [
+                                    { texto: 'Não comunica em inglês', pontos: 0 },
+                                    { texto: 'Comunicação básica em inglês', pontos: 5 },
+                                    { texto: 'Inglês fluente', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'sup_l4',
+                                texto: '4. Proporção de gerentes Junior e Senior sob sua gestão:',
+                                opcoes: [
+                                    { texto: 'Não atende critérios', pontos: 0 },
+                                    { texto: 'Junior ≤50%, Senior ≥1 pessoa', pontos: 3 },
+                                    { texto: 'Junior ≤30%, Senior ≥2 pessoas', pontos: 10 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            'Gerente de Loja': {
+                nome: 'Gerente de Loja',
+                categorias: [
+                    {
+                        nome: 'Cultura Corporativa e Valores',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'ger_c1',
+                                texto: '1. Consegue nomear os 4 valores fundamentais e seus conteúdos?',
+                                opcoes: [
+                                    { texto: 'Não consegue nomear todos', pontos: 0 },
+                                    { texto: 'Nomeia os 4 valores', pontos: 2 }
+                                ]
+                            },
+                            {
+                                id: 'ger_c2',
+                                texto: 'Explica o significado de cada palavra-chave:',
+                                opcoes: [
+                                    { texto: 'Menos de 2 explicações', pontos: 0 },
+                                    { texto: '3 explicações completas', pontos: 3 },
+                                    { texto: 'Todas as 4 explicações completas', pontos: 5 }
+                                ]
+                            },
+                            {
+                                id: 'ger_c3',
+                                texto: '2. Consegue dar exemplos de como utiliza valores no trabalho diário?',
+                                opcoes: [
+                                    { texto: 'Não apresenta exemplos', pontos: 0 },
+                                    { texto: 'Apresenta exemplos concretos', pontos: 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Conhecimento do Produto',
+                        peso: 40,
+                        perguntas: [
+                            {
+                                id: 'ger_p1',
+                                texto: '1. Domina conhecimento dos principais produtos de telefonia móvel em vendas:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'ger_p2',
+                                texto: '2. Domina conhecimento de outros produtos de telefonia móvel:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '90% de domínio', pontos: 10 },
+                                    { texto: '100% de domínio', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'ger_p3',
+                                texto: '3. Domina conhecimento de outros produtos de acessórios digitais:',
+                                opcoes: [
+                                    { texto: 'Menos de 30%', pontos: 0 },
+                                    { texto: '30% de domínio', pontos: 6 },
+                                    { texto: '60% de domínio', pontos: 8 },
+                                    { texto: '80% de domínio', pontos: 10 },
+                                    { texto: '100% de domínio', pontos: 15 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Liderança e Profissionalismo',
+                        peso: 50,
+                        perguntas: [
+                            {
+                                id: 'ger_l1a',
+                                texto: '1a. Vendas mensais da loja gerenciada:',
+                                opcoes: [
+                                    { texto: 'Menos de 5 milhões', pontos: 0 },
+                                    { texto: '≥ 5 milhões', pontos: 5 },
+                                    { texto: '≥ 10 milhões', pontos: 6 },
+                                    { texto: '≥ 15 milhões', pontos: 7 },
+                                    { texto: '≥ 20 milhões', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'ger_l1b',
+                                texto: '1b. Domínio da imagem da loja, normas de exposição, procedimentos:',
+                                opcoes: [
+                                    { texto: 'Não domina', pontos: 0 },
+                                    { texto: 'Compreende normas e procedimentos', pontos: 8 },
+                                    { texto: 'Proficiente em normas e procedimentos', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'ger_l2',
+                                texto: '2. Habilidade na Aplicação de Software de Escritório (Word, Excel):',
+                                opcoes: [
+                                    { texto: 'Não usa adequadamente', pontos: 0 },
+                                    { texto: 'Usa Word/Excel', pontos: 7 },
+                                    { texto: 'Usa fluentemente para analisar estoque e vendas', pontos: 10 },
+                                    { texto: 'Usa fluentemente + fornece sugestões de estratégias', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'ger_l3',
+                                texto: '3. Proporção de colaboradores Junior e Senior sob sua gestão:',
+                                opcoes: [
+                                    { texto: 'Não atende critérios', pontos: 0 },
+                                    { texto: 'Junior ≤2 pessoas, Senior ≥1 pessoa', pontos: 5 },
+                                    { texto: 'Junior ≤2 pessoas, Senior ≥2 pessoas', pontos: 10 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            'Promotor': {
+                nome: 'Promotor',
+                categorias: [
+                    {
+                        nome: 'Cultura Corporativa e Valores',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'prom_c1',
+                                texto: '1. Consegue nomear os 4 valores fundamentais e seus conteúdos?',
+                                opcoes: [
+                                    { texto: 'Não consegue nomear todos', pontos: 0 },
+                                    { texto: 'Nomeia os 4 valores', pontos: 2 }
+                                ]
+                            },
+                            {
+                                id: 'prom_c2',
+                                texto: 'Explica o significado de cada palavra-chave:',
+                                opcoes: [
+                                    { texto: 'Menos de 2 explicações', pontos: 0 },
+                                    { texto: '3 explicações completas', pontos: 3 },
+                                    { texto: 'Todas as 4 explicações completas', pontos: 5 }
+                                ]
+                            },
+                            {
+                                id: 'prom_c3',
+                                texto: '2. Consegue dar exemplos de como utiliza valores no trabalho diário?',
+                                opcoes: [
+                                    { texto: 'Não apresenta exemplos', pontos: 0 },
+                                    { texto: 'Apresenta exemplos concretos', pontos: 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Conhecimento do Produto',
+                        peso: 40,
+                        perguntas: [
+                            {
+                                id: 'prom_p1',
+                                texto: '1. Domina conhecimento dos principais produtos de telefonia móvel em vendas:',
+                                opcoes: [
+                                    { texto: 'Menos de 60%', pontos: 0 },
+                                    { texto: '60% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '100% de domínio', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'prom_p2',
+                                texto: '2. Domina conhecimento de outros produtos de telefonia móvel:',
+                                opcoes: [
+                                    { texto: 'Menos de 50%', pontos: 0 },
+                                    { texto: '50% de domínio', pontos: 5 },
+                                    { texto: '80% de domínio', pontos: 8 },
+                                    { texto: '90% de domínio', pontos: 10 },
+                                    { texto: '100% de domínio', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'prom_p3',
+                                texto: '3. Domina conhecimento de outros produtos de acessórios digitais:',
+                                opcoes: [
+                                    { texto: 'Menos de 30%', pontos: 0 },
+                                    { texto: '30% de domínio', pontos: 6 },
+                                    { texto: '60% de domínio', pontos: 8 },
+                                    { texto: '80% de domínio', pontos: 10 },
+                                    { texto: '100% de domínio', pontos: 15 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Capacidade de Venda',
+                        peso: 35,
+                        perguntas: [
+                            {
+                                id: 'prom_v1',
+                                texto: '1. Familiarizado com o fluxo de trabalho de vendas:',
+                                opcoes: [
+                                    { texto: 'Não familiarizado', pontos: 0 },
+                                    { texto: 'Familiarizado com o fluxo', pontos: 8 },
+                                    { texto: 'Familiarizado e executa rigorosamente', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'prom_v2',
+                                texto: '2. Capacidade de lidar com receção de clientes e concluir vendas:',
+                                opcoes: [
+                                    { texto: 'Não consegue', pontos: 0 },
+                                    { texto: 'Recebe clientes e completa vendas', pontos: 7 },
+                                    { texto: 'Receção proativa com boas qualidades', pontos: 10 },
+                                    { texto: 'Recomenda produtos conforme necessidade', pontos: 15 },
+                                    { texto: 'Recomenda e guia o cliente na compra', pontos: 20 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Competências de Coaching',
+                        peso: 15,
+                        perguntas: [
+                            {
+                                id: 'prom_coach',
+                                texto: '1. Formar colaboradores para a promoção:',
+                                opcoes: [
+                                    { texto: 'Não formou ninguém', pontos: 0 },
+                                    { texto: '1+ colaborador promovido a Junior', pontos: 5 },
+                                    { texto: '2+ a Junior ou 1 a Pleno', pontos: 10 },
+                                    { texto: '3+ a Junior ou 2 a Pleno ou 1 Senior', pontos: 15 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            'Técnico': {
+                nome: 'Técnico',
+                categorias: [
+                    {
+                        nome: 'Cultura Corporativa e Valores',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'tec_c1',
+                                texto: '1. Consegue nomear os 4 valores fundamentais e seus conteúdos?',
+                                opcoes: [
+                                    { texto: 'Não consegue nomear todos', pontos: 0 },
+                                    { texto: 'Nomeia os 4 valores', pontos: 2 }
+                                ]
+                            },
+                            {
+                                id: 'tec_c2',
+                                texto: 'Explica o significado de cada palavra-chave:',
+                                opcoes: [
+                                    { texto: 'Menos de 2 explicações', pontos: 0 },
+                                    { texto: '3 explicações completas', pontos: 3 },
+                                    { texto: 'Todas as 4 explicações completas', pontos: 5 }
+                                ]
+                            },
+                            {
+                                id: 'tec_c3',
+                                texto: '2. Consegue dar exemplos de como utiliza valores no trabalho diário?',
+                                opcoes: [
+                                    { texto: 'Não apresenta exemplos', pontos: 0 },
+                                    { texto: 'Apresenta exemplos concretos', pontos: 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Competência Profissional',
+                        peso: 75,
+                        perguntas: [
+                            {
+                                id: 'tec_p1',
+                                texto: '1. Operação de computador:',
+                                opcoes: [
+                                    { texto: 'Não opera adequadamente', pontos: 0 },
+                                    { texto: 'Operação básica de computador', pontos: 10 },
+                                    { texto: 'Pode instalar drivers', pontos: 15 },
+                                    { texto: 'Pode escrever número IMEI', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'tec_p2a',
+                                texto: '2a. Capacidade de atualização de telemóveis e resolução de problemas:',
+                                opcoes: [
+                                    { texto: 'Não possui', pontos: 0 },
+                                    { texto: 'Flash e upgrade exceto marcas + resolução básica', pontos: 10 },
+                                    { texto: 'Todos modelos + resolução 80%+ dos modelos', pontos: 15 },
+                                    { texto: 'Diagnóstico e reparação de todas as marcas', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'tec_p2b',
+                                texto: '2b. Habilidades de reparação de telefones celulares:',
+                                opcoes: [
+                                    { texto: 'Não possui', pontos: 0 },
+                                    { texto: 'Produtos baixo/médio custo (auscultadores, câmera, tela)', pontos: 10 },
+                                    { texto: 'Desmontagem de tela, cola, reparação de placa-mãe', pontos: 15 },
+                                    { texto: 'Análise de circuitos, implantação estanho, testes avançados', pontos: 20 }
+                                ]
+                            },
+                            {
+                                id: 'tec_p3',
+                                texto: '3. Taxa de devolução de reparação de telemóvel:',
+                                opcoes: [
+                                    { texto: 'Acima de 5%', pontos: 0 },
+                                    { texto: '≤ 5%', pontos: 8 },
+                                    { texto: '≤ 2%', pontos: 15 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Competências de Coaching',
+                        peso: 15,
+                        perguntas: [
+                            {
+                                id: 'tec_coach',
+                                texto: '1. Formar colaboradores para a promoção:',
+                                opcoes: [
+                                    { texto: 'Não formou ninguém', pontos: 0 },
+                                    { texto: '1+ colaborador promovido a Junior', pontos: 10 },
+                                    { texto: '2+ a Junior ou 1 a Pleno', pontos: 15 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            'Estivador': {
+                nome: 'Estivador',
+                categorias: [
+                    {
+                        nome: 'Cultura Corporativa e Valores',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'est_c1',
+                                texto: '1. Consegue nomear os 4 valores fundamentais e seus conteúdos?',
+                                opcoes: [
+                                    { texto: 'Não consegue nomear todos', pontos: 0 },
+                                    { texto: 'Nomeia os 4 valores', pontos: 2 }
+                                ]
+                            },
+                            {
+                                id: 'est_c2',
+                                texto: 'Explica o significado de cada palavra-chave:',
+                                opcoes: [
+                                    { texto: 'Menos de 2 explicações', pontos: 0 },
+                                    { texto: '3 explicações completas', pontos: 3 },
+                                    { texto: 'Todas as 4 explicações completas', pontos: 5 }
+                                ]
+                            },
+                            {
+                                id: 'est_c3',
+                                texto: '2. Consegue dar exemplos de como utiliza valores no trabalho diário?',
+                                opcoes: [
+                                    { texto: 'Não apresenta exemplos', pontos: 0 },
+                                    { texto: 'Apresenta exemplos concretos', pontos: 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Competência Profissional',
+                        peso: 80,
+                        perguntas: [
+                            {
+                                id: 'est_p1',
+                                texto: '1. Execução de procedimentos de armazenamento:',
+                                opcoes: [
+                                    { texto: 'Não segue procedimentos', pontos: 0 },
+                                    { texto: 'Opera segundo procedimentos padrão', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'est_p1b',
+                                texto: 'Encontra produtos conforme faturas:',
+                                opcoes: [
+                                    { texto: 'Não encontra com precisão', pontos: 0 },
+                                    { texto: 'Encontra produtos com precisão', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'est_p2',
+                                texto: '2. Produtos empilhados de forma organizada:',
+                                opcoes: [
+                                    { texto: 'Desorganizado', pontos: 0 },
+                                    { texto: 'Opera segundo requisitos padrão', pontos: 10 },
+                                    { texto: 'Todas categorias bem organizadas', pontos: 15 }
+                                ]
+                            },
+                            {
+                                id: 'est_p3',
+                                texto: '3. Consciência de segurança e operação de equipamentos de combate a incêndios:',
+                                opcoes: [
+                                    { texto: 'Não possui', pontos: 0 },
+                                    { texto: 'Proficiente em segurança e equipamentos', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'est_p4a',
+                                texto: '4a. Condução de empilhadeira:',
+                                opcoes: [
+                                    { texto: 'Não conduz', pontos: 0 },
+                                    { texto: 'Conduz empilhadeira', pontos: 10 }
+                                ]
+                            },
+                            {
+                                id: 'est_p4b',
+                                texto: '4b. Contagem de inventário de forma independente:',
+                                opcoes: [
+                                    { texto: 'Não realiza', pontos: 0 },
+                                    { texto: 'Realiza contagens independentemente', pontos: 20 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        nome: 'Competências de Coaching',
+                        peso: 10,
+                        perguntas: [
+                            {
+                                id: 'est_coach',
+                                texto: '1. Formar colaboradores para a promoção:',
+                                opcoes: [
+                                    { texto: 'Não formou ninguém', pontos: 0 },
+                                    { texto: '1+ colaborador promovido a Junior', pontos: 10 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        };
+
+        // Função para verificar se usuário já fez avaliação
+        const verificarAvaliacaoExistente = async (nome, empresa, zona, loja) => {
+            try {
+                const result = await storage.get('pdi_avaliacoes_lista');
+                if (result && result.value) {
+                    const lista = JSON.parse(result.value);
+                    const normalizarTexto = (texto) => texto.trim().toLowerCase();
+                    
+                    const avaliacaoExistente = lista.find(av => 
+                        normalizarTexto(av.nome) === normalizarTexto(nome) &&
+                        normalizarTexto(av.empresa) === normalizarTexto(empresa) &&
+                        normalizarTexto(av.zona) === normalizarTexto(zona) &&
+                        normalizarTexto(av.loja) === normalizarTexto(loja)
+                    );
+                    
+                    return avaliacaoExistente || null;
+                }
+            } catch (err) {
+                console.log('Erro ao verificar avaliações existentes');
+            }
+            return null;
+        };
+
+        // Componente Principal
+        function PDIApp() {
+            const [mode, setMode] = useState('menu');
+            const [userData, setUserData] = useState(null);
+            const [cargoSelecionado, setCargoSelecionado] = useState(null);
+            const [respostas, setRespostas] = useState({});
+            const [avaliacaoCompleta, setAvaliacaoCompleta] = useState(false);
+            const [salvando, setSalvando] = useState(false);
+
+            const handleStartAvaliacao = () => {
+                setMode('login');
+            };
+
+            const handleOpenDashboard = () => {
+                setMode('dashboard');
+            };
+
+            const handleBackToMenu = () => {
+                setMode('menu');
+                setUserData(null);
+                setCargoSelecionado(null);
+                setRespostas({});
+                setAvaliacaoCompleta(false);
+                setSalvando(false);
+            };
+
+            const handleFinalizar = async () => {
+                if (salvando) return;
+                
+                setSalvando(true);
+                
+                try {
+                    const pontuacaoFinal = Object.values(respostas).reduce((acc, val) => acc + val, 0);
+                    const dataAtual = new Date();
+                    
+                    const avaliacaoData = {
+                        nome: userData.nome,
+                        empresa: userData.empresa,
+                        loja: userData.loja,
+                        zona: userData.zona,
+                        cargo: userData.cargo,
+                        pontuacaoTotal: pontuacaoFinal,
+                        dataAvaliacao: dataAtual.toISOString(),
+                        dataFormatada: dataAtual.toLocaleDateString('pt-BR'),
+                        horaFormatada: dataAtual.toLocaleTimeString('pt-BR'),
+                        respostas: respostas
+                    };
+
+                    const listKey = 'pdi_avaliacoes_lista';
+                    let lista = [];
+                    
+                    try {
+                        const listaData = await storage.get(listKey);
+                        if (listaData && listaData.value) {
+                            lista = JSON.parse(listaData.value);
+                        }
+                    } catch (err) {
+                        console.log('Criando nova lista');
+                    }
+                    
+                    lista.push(avaliacaoData);
+                    await storage.set(listKey, JSON.stringify(lista));
+                    
+                    setAvaliacaoCompleta(true);
+                } catch (error) {
+                    alert('Erro ao salvar: ' + error.message);
+                    console.error('Erro completo:', error);
+                } finally {
+                    setSalvando(false);
+                }
+            };
+
+            if (mode === 'menu') {
+                return <MenuPrincipal onAvaliacao={handleStartAvaliacao} onDashboard={handleOpenDashboard} />;
+            }
+
+            if (mode === 'dashboard') {
+                return <Dashboard onVoltar={handleBackToMenu} />;
+            }
+
+            if (mode === 'login' && !userData) {
+                return <LoginScreen onLogin={(data) => {
+                    setUserData(data);
+                    setCargoSelecionado(data.cargo); // Definir cargo automaticamente
+                }} onVoltar={handleBackToMenu} />;
+            }
+
+            if (userData && cargoSelecionado && !avaliacaoCompleta) {
+                return (
+                    <AvaliacaoScreen
+                        userData={userData}
+                        cargo={cargosData[cargoSelecionado]}
+                        respostas={respostas}
+                        onResposta={(id, pts) => setRespostas(prev => ({...prev, [id]: pts}))}
+                        onFinalizar={handleFinalizar}
+                        onVoltar={() => setCargoSelecionado(null)}
+                        salvando={salvando}
+                    />
+                );
+            }
+
+            if (avaliacaoCompleta) {
+                const pontuacaoFinal = Object.values(respostas).reduce((acc, val) => acc + val, 0);
+                return (
+                    <ResultadoScreen
+                        userData={userData}
+                        pontuacao={pontuacaoFinal}
+                        onNovaAvaliacao={() => {
+                            setRespostas({});
+                            setCargoSelecionado(null);
+                            setUserData(null);
+                            setAvaliacaoCompleta(false);
+                        }}
+                        onSair={handleBackToMenu}
+                    />
+                );
+            }
+        }
+
+        // Menu Principal
+        function MenuPrincipal({ onAvaliacao, onDashboard }) {
+            return (
+                <div className="min-h-screen gradient-bg flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl card-shadow p-8 sm:p-12 w-full max-w-2xl">
+                        <div className="text-center mb-8 sm:mb-12">
+                            <div className="text-6xl mb-6">🌳</div>
+                            <h1 className="text-3xl sm:text-4xl font-bold text-gray-800 mb-3">PDI Baobabay</h1>
+                            <p className="text-lg sm:text-xl text-gray-600">Sistema de Avaliação de Desenvolvimento</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <button
+                                onClick={onAvaliacao}
+                                className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-8 rounded-xl hover:from-purple-700 hover:to-indigo-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+                            >
+                                <div className="text-5xl mb-4">✍️</div>
+                                <h3 className="text-2xl font-bold mb-2">Fazer Avaliação</h3>
+                                <p className="text-sm opacity-90">Iniciar teste de desenvolvimento</p>
+                            </button>
+
+                            <button
+                                onClick={onDashboard}
+                                className="bg-gradient-to-r from-green-600 to-teal-600 text-white p-8 rounded-xl hover:from-green-700 hover:to-teal-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+                            >
+                                <div className="text-5xl mb-4">📈</div>
+                                <h3 className="text-2xl font-bold mb-2">Dashboard</h3>
+                                <p className="text-sm opacity-90">Ver resultados e estatísticas</p>
+                            </button>
+                        </div>
+
+                        <div className="mt-8 text-center text-sm text-gray-500 space-y-1">
+                            <p>✓ Sistema completo de avaliação PDI</p>
+                            <p>✓ Data e hora automáticas</p>
+                            <p>✓ Bloqueio automático de duplicações</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Componente de Gráfico de Pizza por Zona
+        function GraficoPorZona({ avaliacoes }) {
+            const canvasRef = useRef(null);
+            const chartRef = useRef(null);
+
+            useEffect(() => {
+                if (canvasRef.current && avaliacoes.length > 0) {
+                    // Destruir gráfico anterior se existir
+                    if (chartRef.current) {
+                        chartRef.current.destroy();
+                    }
+
+                    // Contar avaliações por zona
+                    const dadosPorZona = {};
+                    avaliacoes.forEach(av => {
+                        dadosPorZona[av.zona] = (dadosPorZona[av.zona] || 0) + 1;
+                    });
+
+                    const zonas = Object.keys(dadosPorZona);
+                    const valores = Object.values(dadosPorZona);
+
+                    // Cores para o gráfico
+                    const cores = [
+                        '#8B5CF6', // Roxo
+                        '#3B82F6', // Azul
+                        '#10B981', // Verde
+                        '#F59E0B', // Amarelo
+                        '#EF4444', // Vermelho
+                        '#EC4899', // Rosa
+                        '#6366F1'  // Indigo
+                    ];
+
+                    const ctx = canvasRef.current.getContext('2d');
+                    chartRef.current = new Chart(ctx, {
+                        type: 'pie',
+                        data: {
+                            labels: zonas,
+                            datasets: [{
+                                data: valores,
+                                backgroundColor: cores.slice(0, zonas.length),
+                                borderWidth: 2,
+                                borderColor: '#ffffff'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        padding: 15,
+                                        font: {
+                                            size: 12
+                                        }
+                                    }
+                                },
+                                title: {
+                                    display: true,
+                                    text: 'Distribuição por Zona',
+                                    font: {
+                                        size: 16,
+                                        weight: 'bold'
+                                    },
+                                    padding: 20
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                            const valor = context.parsed;
+                                            const percentual = ((valor / total) * 100).toFixed(1);
+                                            return `${context.label}: ${valor} (${percentual}%)`;
+                                        }
+                                    }
+                                },
+                                datalabels: {
+                                    color: '#fff',
+                                    font: {
+                                        weight: 'bold',
+                                        size: 14
+                                    },
+                                    formatter: (value, ctx) => {
+                                        const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                        const percentual = ((value / total) * 100).toFixed(1);
+                                        return `${value}\n(${percentual}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        plugins: [ChartDataLabels]
+                    });
+                }
+
+                return () => {
+                    if (chartRef.current) {
+                        chartRef.current.destroy();
+                    }
+                };
+            }, [avaliacoes]);
+
+            return (
+                <div className="bg-white rounded-xl p-6 card-shadow">
+                    <canvas ref={canvasRef}></canvas>
+                </div>
+            );
+        }
+
+        // Componente de Gráfico de Pizza por Nível
+        function GraficoPorNivel({ avaliacoes }) {
+            const canvasRef = useRef(null);
+            const chartRef = useRef(null);
+
+            useEffect(() => {
+                if (canvasRef.current && avaliacoes.length > 0) {
+                    // Destruir gráfico anterior se existir
+                    if (chartRef.current) {
+                        chartRef.current.destroy();
+                    }
+
+                    // Função para obter classificação
+                    const getClassificacao = (pontos) => {
+                        if (pontos >= 90) return 'SENIOR';
+                        if (pontos >= 75) return 'PLENO';
+                        if (pontos >= 60) return 'JUNIOR';
+                        return 'OJT';
+                    };
+
+                    // Contar avaliações por nível
+                    const dadosPorNivel = {
+                        'SENIOR': 0,
+                        'PLENO': 0,
+                        'JUNIOR': 0,
+                        'OJT': 0
+                    };
+
+                    avaliacoes.forEach(av => {
+                        const nivel = getClassificacao(av.pontuacaoTotal);
+                        dadosPorNivel[nivel]++;
+                    });
+
+                    const niveis = Object.keys(dadosPorNivel);
+                    const valores = Object.values(dadosPorNivel);
+
+                    // Cores correspondentes aos níveis
+                    const cores = {
+                        'SENIOR': '#10B981',   // Verde
+                        'PLENO': '#3B82F6',    // Azul
+                        'JUNIOR': '#F59E0B',   // Amarelo
+                        'OJT': '#6B7280'       // Cinza
+                    };
+
+                    const ctx = canvasRef.current.getContext('2d');
+                    chartRef.current = new Chart(ctx, {
+                        type: 'pie',
+                        data: {
+                            labels: niveis,
+                            datasets: [{
+                                data: valores,
+                                backgroundColor: niveis.map(n => cores[n]),
+                                borderWidth: 2,
+                                borderColor: '#ffffff'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        padding: 15,
+                                        font: {
+                                            size: 12
+                                        }
+                                    }
+                                },
+                                title: {
+                                    display: true,
+                                    text: 'Distribuição por Classificação',
+                                    font: {
+                                        size: 16,
+                                        weight: 'bold'
+                                    },
+                                    padding: 20
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                            const valor = context.parsed;
+                                            const percentual = ((valor / total) * 100).toFixed(1);
+                                            return `${context.label}: ${valor} (${percentual}%)`;
+                                        }
+                                    }
+                                },
+                                datalabels: {
+                                    color: '#fff',
+                                    font: {
+                                        weight: 'bold',
+                                        size: 14
+                                    },
+                                    formatter: (value, ctx) => {
+                                        const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                        const percentual = ((value / total) * 100).toFixed(1);
+                                        return `${value}\n(${percentual}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        plugins: [ChartDataLabels]
+                    });
+                }
+
+                return () => {
+                    if (chartRef.current) {
+                        chartRef.current.destroy();
+                    }
+                };
+            }, [avaliacoes]);
+
+            return (
+                <div className="bg-white rounded-xl p-6 card-shadow">
+                    <canvas ref={canvasRef}></canvas>
+                </div>
+            );
+        }
+
+        // Componente de Gráfico de Barras - Desempenho por Zonas
+        function GraficoDesempenhoZonas({ avaliacoes }) {
+            const canvasRef = useRef(null);
+            const chartRef = useRef(null);
+            const [filtroNivel, setFiltroNivel] = useState('SENIOR');
+
+            useEffect(() => {
+                if (canvasRef.current && avaliacoes.length > 0) {
+                    if (chartRef.current) {
+                        chartRef.current.destroy();
+                    }
+
+                    const getClassificacao = (pontos) => {
+                        if (pontos >= 90) return 'SENIOR';
+                        if (pontos >= 75) return 'PLENO';
+                        if (pontos >= 60) return 'JUNIOR';
+                        return 'OJT';
+                    };
+
+                    // Agrupar por zona e contar níveis
+                    const dadosPorZona = {};
+                    avaliacoes.forEach(av => {
+                        if (!dadosPorZona[av.zona]) {
+                            dadosPorZona[av.zona] = { SENIOR: 0, PLENO: 0, JUNIOR: 0, OJT: 0, total: 0 };
+                        }
+                        const nivel = getClassificacao(av.pontuacaoTotal);
+                        dadosPorZona[av.zona][nivel]++;
+                        dadosPorZona[av.zona].total++;
+                    });
+
+                    // Ordenar zonas por quantidade do nível selecionado (decrescente)
+                    const zonasOrdenadas = Object.keys(dadosPorZona).sort((a, b) => {
+                        return dadosPorZona[b][filtroNivel] - dadosPorZona[a][filtroNivel];
+                    });
+
+                    const valores = zonasOrdenadas.map(zona => dadosPorZona[zona][filtroNivel]);
+                    const totais = zonasOrdenadas.map(zona => dadosPorZona[zona].total);
+
+                    const coresNivel = {
+                        'SENIOR': '#10B981',
+                        'PLENO': '#3B82F6',
+                        'JUNIOR': '#F59E0B',
+                        'OJT': '#6B7280'
+                    };
+
+                    const ctx = canvasRef.current.getContext('2d');
+                    chartRef.current = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: zonasOrdenadas,
+                            datasets: [{
+                                label: `${filtroNivel}`,
+                                data: valores,
+                                backgroundColor: coresNivel[filtroNivel],
+                                borderColor: coresNivel[filtroNivel],
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+                                title: {
+                                    display: true,
+                                    text: `Desempenho por Zona - Nível ${filtroNivel}`,
+                                    font: {
+                                        size: 16,
+                                        weight: 'bold'
+                                    },
+                                    padding: 20
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            const zona = context.label;
+                                            const valor = context.parsed.y;
+                                            const total = totais[context.dataIndex];
+                                            const percentual = ((valor / total) * 100).toFixed(1);
+                                            return `${filtroNivel}: ${valor} de ${total} (${percentual}%)`;
+                                        }
+                                    }
+                                },
+                                datalabels: {
+                                    anchor: 'end',
+                                    align: 'top',
+                                    color: '#374151',
+                                    font: {
+                                        weight: 'bold',
+                                        size: 12
+                                    },
+                                    formatter: (value, ctx) => {
+                                        const total = totais[ctx.dataIndex];
+                                        const percentual = ((value / total) * 100).toFixed(0);
+                                        return `${value} (${percentual}%)`;
+                                    }
+                                }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: {
+                                        stepSize: 1
+                                    },
+                                    title: {
+                                        display: true,
+                                        text: 'Quantidade de Avaliações'
+                                    }
+                                },
+                                x: {
+                                    title: {
+                                        display: true,
+                                        text: 'Zonas'
+                                    }
+                                }
+                            }
+                        },
+                        plugins: [ChartDataLabels]
+                    });
+                }
+
+                return () => {
+                    if (chartRef.current) {
+                        chartRef.current.destroy();
+                    }
+                };
+            }, [avaliacoes, filtroNivel]);
+
+            return (
+                <div className="bg-white rounded-xl p-6 card-shadow">
+                    <div className="mb-4">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Filtrar por Nível:
+                        </label>
+                        <select
+                            value={filtroNivel}
+                            onChange={(e) => setFiltroNivel(e.target.value)}
+                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                        >
+                            <option value="SENIOR">SENIOR (90+)</option>
+                            <option value="PLENO">PLENO (75-89)</option>
+                            <option value="JUNIOR">JUNIOR (60-74)</option>
+                            <option value="OJT">OJT (&lt;60)</option>
+                        </select>
+                    </div>
+                    <canvas ref={canvasRef}></canvas>
+                </div>
+            );
+        }
+
+        // Componente de Tabela de Análise por Cargos
+        function TabelaAnaliseCargos({ avaliacoes }) {
+            const getClassificacao = (pontos) => {
+                if (pontos >= 90) return 'SENIOR';
+                if (pontos >= 75) return 'PLENO';
+                if (pontos >= 60) return 'JUNIOR';
+                return 'OJT';
+            };
+
+            // Agrupar por cargo
+            const dadosPorCargo = {};
+            let totalGeral = avaliacoes.length;
+
+            avaliacoes.forEach(av => {
+                if (!dadosPorCargo[av.cargo]) {
+                    dadosPorCargo[av.cargo] = {
+                        total: 0,
+                        somaNotas: 0,
+                        niveis: { SENIOR: 0, PLENO: 0, JUNIOR: 0, OJT: 0 }
+                    };
+                }
+                dadosPorCargo[av.cargo].total++;
+                dadosPorCargo[av.cargo].somaNotas += av.pontuacaoTotal;
+                const nivel = getClassificacao(av.pontuacaoTotal);
+                dadosPorCargo[av.cargo].niveis[nivel]++;
+            });
+
+            // Calcular médias e percentuais
+            const cargosAnalise = Object.keys(dadosPorCargo).map(cargo => {
+                const dados = dadosPorCargo[cargo];
+                const media = (dados.somaNotas / dados.total).toFixed(1);
+                const percentualTotal = ((dados.total / totalGeral) * 100).toFixed(1);
+                return {
+                    cargo,
+                    quantidade: dados.total,
+                    percentual: percentualTotal,
+                    media: media,
+                    niveis: dados.niveis
+                };
+            }).sort((a, b) => b.quantidade - a.quantidade);
+
+            return (
+                <div className="bg-white rounded-xl p-6 card-shadow">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4">Análise por Cargo</h3>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Cargo</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Qtd</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">%</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Média</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                                {cargosAnalise.map((item, idx) => (
+                                    <tr key={idx} className="hover:bg-gray-50">
+                                        <td className="px-3 py-3 text-xs font-medium text-gray-900">{item.cargo}</td>
+                                        <td className="px-3 py-3 text-center">
+                                            <span className="text-sm font-bold text-purple-600">{item.quantidade}</span>
+                                        </td>
+                                        <td className="px-3 py-3 text-center">
+                                            <span className="text-sm font-semibold text-gray-700">{item.percentual}%</span>
+                                        </td>
+                                        <td className="px-3 py-3 text-center">
+                                            <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                                                item.media >= 90 ? 'bg-green-100 text-green-800' :
+                                                item.media >= 75 ? 'bg-blue-100 text-blue-800' :
+                                                item.media >= 60 ? 'bg-yellow-100 text-yellow-800' :
+                                                'bg-gray-100 text-gray-800'
+                                            }`}>
+                                                {item.media}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div className="mt-4 pt-4 border-t">
+                        <p className="text-xs text-gray-500 mb-2 font-semibold">Legenda:</p>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div><strong>Qtd:</strong> Quantidade avaliada</div>
+                            <div><strong>%:</strong> Percentual do total</div>
+                            <div className="col-span-2"><strong>Média:</strong> Pontuação média do cargo</div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Dashboard com função de excluir
+        function Dashboard({ onVoltar }) {
+            const [avaliacoes, setAvaliacoes] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [filtroEmpresa, setFiltroEmpresa] = useState('Todas');
+            const [filtroZona, setFiltroZona] = useState('Todas');
+            const [filtroCargo, setFiltroCargo] = useState('Todos');
+            const [busca, setBusca] = useState('');
+
+            useEffect(() => {
+                loadAvaliacoes();
+            }, []);
+
+            const loadAvaliacoes = async () => {
+                try {
+                    const result = await storage.get('pdi_avaliacoes_lista');
+                    if (result && result.value) {
+                        const lista = JSON.parse(result.value);
+                        setAvaliacoes(lista);
+                    }
+                } catch (err) {
+                    console.log('Nenhuma avaliação encontrada');
+                }
+                setLoading(false);
+            };
+
+            const handleExcluir = async (index) => {
+                const avaliacao = avaliacoesFiltradas[index];
+                
+                // Solicitar senha de administrador
+                const senhaDigitada = prompt(
+                    '🔐 ACESSO RESTRITO - ADMINISTRADORES\n\n' +
+                    'Para excluir uma avaliação, insira a senha de administrador:\n\n' +
+                    '(Esta ação é restrita apenas a coordenadores e administradores)'
+                );
+                
+                // Verificar se digitou algo
+                if (!senhaDigitada) {
+                    return; // Cancelou
+                }
+                
+                // Verificar senha
+                if (!verificarSenhaAdmin(senhaDigitada)) {
+                    alert('❌ ACESSO NEGADO\n\nSenha incorreta. Esta ação é restrita apenas a administradores e coordenadores.\n\nSe você precisa excluir uma avaliação, entre em contato com seu coordenador.');
+                    return;
+                }
+                
+                // Senha correta - prosseguir com confirmação
+                const confirmar = window.confirm(
+                    `✅ Senha validada!\n\n` +
+                    `Deseja realmente excluir a avaliação de:\n\n` +
+                    `Nome: ${avaliacao.nome}\n` +
+                    `Empresa: ${avaliacao.empresa}\n` +
+                    `Loja: ${avaliacao.loja}\n` +
+                    `Zona: ${avaliacao.zona}\n` +
+                    `Pontuação: ${avaliacao.pontuacaoTotal}/100\n\n` +
+                    `Esta ação não pode ser desfeita!`
+                );
+
+                if (confirmar) {
+                    try {
+                        // Encontrar índice real na lista completa
+                        const indiceReal = avaliacoes.findIndex(av => 
+                            av.nome === avaliacao.nome &&
+                            av.empresa === avaliacao.empresa &&
+                            av.zona === avaliacao.zona &&
+                            av.loja === avaliacao.loja &&
+                            av.dataAvaliacao === avaliacao.dataAvaliacao
+                        );
+
+                        const novaLista = [...avaliacoes];
+                        novaLista.splice(indiceReal, 1);
+                        
+                        await storage.set('pdi_avaliacoes_lista', JSON.stringify(novaLista));
+                        setAvaliacoes(novaLista);
+                        
+                        alert('✓ Avaliação excluída com sucesso!');
+                    } catch (error) {
+                        alert('Erro ao excluir avaliação: ' + error.message);
+                    }
+                }
+            };
+
+            const exportarParaExcel = () => {
+                if (avaliacoesFiltradas.length === 0) {
+                    alert('Não há dados para exportar!');
+                    return;
+                }
+
+                // Preparar dados para exportação
+                const dadosExportacao = avaliacoesFiltradas.map((av, index) => {
+                    const classif = getClassificacao(av.pontuacaoTotal);
+                    return {
+                        '#': index + 1,
+                        'Nome Completo': av.nome,
+                        'Empresa': av.empresa,
+                        'Loja': av.loja,
+                        'Zona': av.zona,
+                        'Cargo': av.cargo,
+                        'Pontuação': av.pontuacaoTotal,
+                        'Classificação': classif,
+                        'Data': av.dataFormatada || new Date(av.dataAvaliacao).toLocaleDateString('pt-BR'),
+                        'Hora': av.horaFormatada || new Date(av.dataAvaliacao).toLocaleTimeString('pt-BR')
+                    };
+                });
+
+                // Adicionar resumo estatístico
+                const resumo = [
+                    {},
+                    { '#': 'RESUMO ESTATÍSTICO' },
+                    {},
+                    { '#': 'Total de Avaliações:', 'Nome Completo': stats.total },
+                    { '#': 'Pontuação Média:', 'Nome Completo': stats.media },
+                    {},
+                    { '#': 'Classificações:' },
+                    { '#': 'SENIOR (90+):', 'Nome Completo': stats.senior },
+                    { '#': 'PLENO (75-89):', 'Nome Completo': stats.pleno },
+                    { '#': 'JUNIOR (60-74):', 'Nome Completo': stats.junior },
+                    { '#': 'OJT (<60):', 'Nome Completo': stats.ojt },
+                ];
+
+                // Criar workbook
+                const wb = XLSX.utils.book_new();
+                
+                // Criar planilha de dados
+                const wsDados = XLSX.utils.json_to_sheet(dadosExportacao);
+                
+                // Ajustar largura das colunas
+                const colWidths = [
+                    { wch: 5 },   // #
+                    { wch: 35 },  // Nome
+                    { wch: 15 },  // Empresa
+                    { wch: 10 },  // Loja
+                    { wch: 15 },  // Zona
+                    { wch: 20 },  // Cargo
+                    { wch: 12 },  // Pontuação
+                    { wch: 15 },  // Classificação
+                    { wch: 12 },  // Data
+                    { wch: 10 }   // Hora
+                ];
+                wsDados['!cols'] = colWidths;
+                
+                // Adicionar planilha ao workbook
+                XLSX.utils.book_append_sheet(wb, wsDados, 'Avaliações');
+                
+                // Criar planilha de resumo
+                const wsResumo = XLSX.utils.json_to_sheet(resumo, { skipHeader: true });
+                wsResumo['!cols'] = [{ wch: 25 }, { wch: 20 }];
+                XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo');
+                
+                // Gerar nome do arquivo com data atual (formato: dia-mes-ano)
+                const dataAtual = new Date();
+                const dia = String(dataAtual.getDate()).padStart(2, '0');
+                const mes = String(dataAtual.getMonth() + 1).padStart(2, '0');
+                const ano = dataAtual.getFullYear();
+                const dataFormatada = `${dia}-${mes}-${ano}`;
+                const nomeArquivo = `PDI_Baobabay_Resultados_${dataFormatada}.xlsx`;
+                
+                // Fazer download
+                XLSX.writeFile(wb, nomeArquivo);
+                
+                alert(`✓ Arquivo exportado com sucesso!\n\nTotal de registros: ${avaliacoesFiltradas.length}\nNome do arquivo: ${nomeArquivo}`);
+            };
+
+            const getClassificacao = (pontos) => {
+                if (pontos >= 90) return 'SENIOR';
+                if (pontos >= 75) return 'PLENO';
+                if (pontos >= 60) return 'JUNIOR';
+                return 'OJT';
+            };
+
+            const empresas = ['Todas', ...new Set(avaliacoes.map(a => a.empresa))];
+            const zonas = ['Todas', ...new Set(avaliacoes.map(a => a.zona))];
+            const cargos = ['Todos', ...new Set(avaliacoes.map(a => a.cargo))];
+
+            const avaliacoesFiltradas = avaliacoes.filter(av => {
+                const matchEmpresa = filtroEmpresa === 'Todas' || av.empresa === filtroEmpresa;
+                const matchZona = filtroZona === 'Todas' || av.zona === filtroZona;
+                const matchCargo = filtroCargo === 'Todos' || av.cargo === filtroCargo;
+                const matchBusca = av.nome.toLowerCase().includes(busca.toLowerCase()) || 
+                                   av.loja.toLowerCase().includes(busca.toLowerCase());
+                return matchEmpresa && matchZona && matchCargo && matchBusca;
+            });
+
+            const stats = {
+                total: avaliacoesFiltradas.length,
+                media: avaliacoesFiltradas.length > 0 
+                    ? Math.round(avaliacoesFiltradas.reduce((acc, a) => acc + a.pontuacaoTotal, 0) / avaliacoesFiltradas.length)
+                    : 0,
+                senior: avaliacoesFiltradas.filter(a => a.pontuacaoTotal >= 90).length,
+                pleno: avaliacoesFiltradas.filter(a => a.pontuacaoTotal >= 75 && a.pontuacaoTotal < 90).length,
+                junior: avaliacoesFiltradas.filter(a => a.pontuacaoTotal >= 60 && a.pontuacaoTotal < 75).length,
+                ojt: avaliacoesFiltradas.filter(a => a.pontuacaoTotal < 60).length
+            };
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+                        <div className="text-center">
+                            <div className="text-4xl mb-4">⏳</div>
+                            <p className="text-gray-600">Carregando dados...</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    <div className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+                            <div>
+                                <h1 className="text-2xl font-bold text-gray-800">Dashboard PDI</h1>
+                                <p className="text-gray-600">Resultados e Estatísticas</p>
+                            </div>
+                            <div className="flex space-x-3">
+                                <button
+                                    onClick={exportarParaExcel}
+                                    className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium flex items-center space-x-2"
+                                >
+                                    <span>📥</span>
+                                    <span>Exportar Excel</span>
+                                </button>
+                                <button
+                                    onClick={onVoltar}
+                                    className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 transition"
+                                >
+                                    ← Voltar ao Menu
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="max-w-7xl mx-auto px-4 py-8">
+                        {/* Estatísticas */}
+                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
+                            <div className="bg-white rounded-xl p-6 card-shadow">
+                                <div className="text-3xl font-bold text-purple-600">{stats.total}</div>
+                                <div className="text-sm text-gray-600">Total de Avaliações</div>
+                            </div>
+                            <div className="bg-white rounded-xl p-6 card-shadow">
+                                <div className="text-3xl font-bold text-blue-600">{stats.media}</div>
+                                <div className="text-sm text-gray-600">Pontuação Média</div>
+                            </div>
+                            <div className="bg-green-50 rounded-xl p-6 card-shadow">
+                                <div className="text-3xl font-bold text-green-600">{stats.senior}</div>
+                                <div className="text-sm text-gray-600">Senior (90+)</div>
+                            </div>
+                            <div className="bg-blue-50 rounded-xl p-6 card-shadow">
+                                <div className="text-3xl font-bold text-blue-600">{stats.pleno}</div>
+                                <div className="text-sm text-gray-600">Pleno (75-89)</div>
+                            </div>
+                            <div className="bg-yellow-50 rounded-xl p-6 card-shadow">
+                                <div className="text-3xl font-bold text-yellow-600">{stats.junior + stats.ojt}</div>
+                                <div className="text-sm text-gray-600">Junior/OJT</div>
+                            </div>
+                        </div>
+
+                        {/* Gráficos de Pizza */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                            <GraficoPorZona avaliacoes={avaliacoesFiltradas} />
+                            <GraficoPorNivel avaliacoes={avaliacoesFiltradas} />
+                        </div>
+
+                        {/* Gráfico de Barras e Tabela de Análise */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                            <div className="md:col-span-2">
+                                <GraficoDesempenhoZonas avaliacoes={avaliacoesFiltradas} />
+                            </div>
+                            <TabelaAnaliseCargos avaliacoes={avaliacoesFiltradas} />
+                        </div>
+
+                        {/* Filtros */}
+                        <div className="bg-white rounded-xl p-6 card-shadow mb-6">
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Buscar por Nome/Loja
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={busca}
+                                        onChange={(e) => setBusca(e.target.value)}
+                                        placeholder="Digite para buscar..."
+                                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Filtrar por Empresa
+                                    </label>
+                                    <select
+                                        value={filtroEmpresa}
+                                        onChange={(e) => setFiltroEmpresa(e.target.value)}
+                                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                                    >
+                                        {empresas.map(e => <option key={e} value={e}>{e}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Filtrar por Zona
+                                    </label>
+                                    <select
+                                        value={filtroZona}
+                                        onChange={(e) => setFiltroZona(e.target.value)}
+                                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                                    >
+                                        {zonas.map(z => <option key={z} value={z}>{z}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Filtrar por Cargo
+                                    </label>
+                                    <select
+                                        value={filtroCargo}
+                                        onChange={(e) => setFiltroCargo(e.target.value)}
+                                        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                                    >
+                                        {cargos.map(c => <option key={c} value={c}>{c}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tabela de Resultados */}
+                        <div className="bg-white rounded-xl card-shadow overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-50 border-b">
+                                        <tr>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nome</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Empresa</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Loja</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Zona</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Cargo</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pontuação</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Classificação</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Data</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Hora</th>
+                                            <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200">
+                                        {avaliacoesFiltradas.length === 0 ? (
+                                            <tr>
+                                                <td colSpan="10" className="px-6 py-8 text-center text-gray-500">
+                                                    Nenhuma avaliação encontrada
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            avaliacoesFiltradas.map((av, idx) => {
+                                                const classif = getClassificacao(av.pontuacaoTotal);
+                                                return (
+                                                    <tr key={idx} className="hover:bg-gray-50 transition">
+                                                        <td className="px-6 py-4 text-sm font-medium text-gray-900">{av.nome}</td>
+                                                        <td className="px-6 py-4 text-sm text-gray-600">{av.empresa}</td>
+                                                        <td className="px-6 py-4 text-sm text-gray-600">{av.loja}</td>
+                                                        <td className="px-6 py-4 text-sm text-gray-600">{av.zona}</td>
+                                                        <td className="px-6 py-4 text-sm text-gray-600">{av.cargo}</td>
+                                                        <td className="px-6 py-4">
+                                                            <span className="text-lg font-bold text-purple-600">
+                                                                {av.pontuacaoTotal}
+                                                            </span>
+                                                            <span className="text-sm text-gray-500">/100</span>
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                                                                classif === 'SENIOR' ? 'bg-green-100 text-green-800' :
+                                                                classif === 'PLENO' ? 'bg-blue-100 text-blue-800' :
+                                                                classif === 'JUNIOR' ? 'bg-yellow-100 text-yellow-800' :
+                                                                'bg-gray-100 text-gray-800'
+                                                            }`}>
+                                                                {classif}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4 text-sm text-gray-600">
+                                                            {av.dataFormatada || new Date(av.dataAvaliacao).toLocaleDateString('pt-BR')}
+                                                        </td>
+                                                        <td className="px-6 py-4 text-sm text-gray-600">
+                                                            {av.horaFormatada || new Date(av.dataAvaliacao).toLocaleTimeString('pt-BR')}
+                                                        </td>
+                                                        <td className="px-6 py-4 text-center">
+                                                            <button
+                                                                onClick={() => handleExcluir(idx)}
+                                                                className="px-3 py-1 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition text-sm font-medium inline-flex items-center space-x-1"
+                                                                title="Exclusão restrita a administradores"
+                                                            >
+                                                                <span>🔒</span>
+                                                                <span>Excluir</span>
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Login Screen com DROPDOWN de zonas e cargo
+        function LoginScreen({ onLogin, onVoltar }) {
+            const [nome, setNome] = useState('');
+            const [empresa, setEmpresa] = useState('');
+            const [cargo, setCargo] = useState('');
+            const [loja, setLoja] = useState('');
+            const [zona, setZona] = useState('');
+            const [verificando, setVerificando] = useState(false);
+
+            // Cargos que não precisam de loja obrigatória
+            const cargosSemLojaObrigatoria = ['Supervisor', 'Coordenador(a)', 'Técnico', 'Estivador'];
+            const lojaObrigatoria = cargo && !cargosSemLojaObrigatoria.includes(cargo);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                
+                // Validar campos obrigatórios
+                if (!nome || !empresa || !cargo || !zona) {
+                    alert('Por favor, preencha todos os campos obrigatórios!');
+                    return;
+                }
+
+                // Se loja for obrigatória para o cargo, validar
+                if (lojaObrigatoria && !loja) {
+                    alert('O campo Loja é obrigatório para o cargo selecionado!');
+                    return;
+                }
+                
+                setVerificando(true);
+                
+                const lojaFinal = loja || 'N/A';
+                const avaliacaoExistente = await verificarAvaliacaoExistente(nome, empresa, zona, lojaFinal);
+                
+                setVerificando(false);
+                
+                if (avaliacaoExistente) {
+                    alert(`❌ AVALIAÇÃO JÁ REALIZADA\n\nO colaborador "${nome}" da empresa "${empresa}", loja "${lojaFinal}", zona "${zona}" já completou a avaliação em ${avaliacaoExistente.dataFormatada || new Date(avaliacaoExistente.dataAvaliacao).toLocaleDateString('pt-BR')}.\n\nPontuação obtida: ${avaliacaoExistente.pontuacaoTotal}/100\nClassificação: ${avaliacaoExistente.pontuacaoTotal >= 90 ? 'SENIOR' : avaliacaoExistente.pontuacaoTotal >= 75 ? 'PLENO' : avaliacaoExistente.pontuacaoTotal >= 60 ? 'JUNIOR' : 'OJT'}\n\nNão é permitido realizar a avaliação novamente.`);
+                    return;
+                }
+                
+                onLogin({ nome, empresa, loja: lojaFinal, zona, cargo });
+            };
+
+            return (
+                <div className="min-h-screen gradient-bg flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl card-shadow p-8 w-full max-w-md">
+                        <div className="text-center mb-8">
+                            <h1 className="text-3xl font-bold text-gray-800 mb-2">Identificação</h1>
+                            <p className="text-gray-600">Preencha seus dados para iniciar</p>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="space-y-6">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Nome Completo *
+                                </label>
+                                <input
+                                    type="text"
+                                    value={nome}
+                                    onChange={(e) => setNome(e.target.value)}
+                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                    placeholder="Digite seu nome completo"
+                                    required
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Empresa *
+                                </label>
+                                <select
+                                    value={empresa}
+                                    onChange={(e) => setEmpresa(e.target.value)}
+                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                    required
+                                >
+                                    <option value="">Selecione a empresa</option>
+                                    <option value="Baobabay">Baobabay</option>
+                                    <option value="Nzenzo">Nzenzo</option>
+                                    <option value="Supercell">Supercell</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Cargo *
+                                </label>
+                                <select
+                                    value={cargo}
+                                    onChange={(e) => setCargo(e.target.value)}
+                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                    required
+                                >
+                                    <option value="">Selecione o cargo</option>
+                                    <option value="Coordenador(a)">Coordenador(a)</option>
+                                    <option value="Supervisor">Supervisor</option>
+                                    <option value="Gerente de Loja">Gerente de Loja</option>
+                                    <option value="Promotor">Promotor</option>
+                                    <option value="Técnico">Técnico</option>
+                                    <option value="Estivador">Estivador</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Loja {lojaObrigatoria && '*'}
+                                    {!lojaObrigatoria && <span className="text-gray-500 text-xs">(Opcional para este cargo)</span>}
+                                </label>
+                                <input
+                                    type="text"
+                                    value={loja}
+                                    onChange={(e) => setLoja(e.target.value)}
+                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                    placeholder="Ex: A1, B2, N4, G5, etc."
+                                    required={lojaObrigatoria}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Zona *
+                                </label>
+                                <select
+                                    value={zona}
+                                    onChange={(e) => setZona(e.target.value)}
+                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                    required
+                                >
+                                    <option value="">Selecione a zona</option>
+                                    {ZONAS.map(z => (
+                                        <option key={z} value={z}>{z}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded">
+                                <p className="text-sm text-yellow-800">
+                                    <strong>⚠️ Atenção:</strong> Cada colaborador pode realizar a avaliação apenas uma vez. O sistema bloqueará tentativas duplicadas.
+                                </p>
+                            </div>
+
+                            <div className="flex space-x-4">
+                                <button
+                                    type="button"
+                                    onClick={onVoltar}
+                                    className="flex-1 bg-gray-200 text-gray-700 font-semibold py-3 rounded-lg hover:bg-gray-300 transition duration-200"
+                                    disabled={verificando}
+                                >
+                                    Voltar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={verificando}
+                                    className={`flex-1 font-semibold py-3 rounded-lg transition duration-200 shadow-lg ${
+                                        verificando 
+                                            ? 'bg-gray-400 text-gray-200 cursor-not-allowed'
+                                            : 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700'
+                                    }`}
+                                >
+                                    {verificando ? '🔍 Verificando...' : 'Iniciar Avaliação →'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
+        // Restante dos componentes (SelecaoCargoScreen, AvaliacaoScreen, ResultadoScreen) 
+        // permanecem iguais ao código anterior, apenas com as referências a userData.zona mantidas
+        
+        // Seleção de Cargo
+        function SelecaoCargoScreen({ userData, onSelecionar, onVoltar }) {
+            const cargos = Object.keys(cargosData);
+
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    <div className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+                            <div>
+                                <h2 className="text-2xl font-bold text-gray-800">Bem-vindo, {userData.nome}</h2>
+                                <p className="text-gray-600">{userData.empresa} - {userData.loja} - {userData.zona}</p>
+                            </div>
+                            <button
+                                onClick={onVoltar}
+                                className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                            >
+                                Sair
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="max-w-4xl mx-auto px-4 py-12">
+                        <div className="text-center mb-12">
+                            <h1 className="text-3xl font-bold text-gray-800 mb-4">
+                                Selecione seu Cargo para Avaliação
+                            </h1>
+                            <p className="text-gray-600">
+                                Escolha o cargo que corresponde à sua função atual
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {cargos.map((cargo) => (
+                                <button
+                                    key={cargo}
+                                    onClick={() => onSelecionar(cargo)}
+                                    className="bg-white p-6 rounded-xl card-shadow hover:shadow-xl transition-all duration-200 border-2 border-transparent hover:border-purple-500"
+                                >
+                                    <div className="text-center">
+                                        <div className="text-4xl mb-4">
+                                            {cargo === 'Coordenador(a)' && '👨‍💼'}
+                                            {cargo === 'Supervisor' && '👔'}
+                                            {cargo === 'Gerente de Loja' && '🏪'}
+                                            {cargo === 'Promotor' && '🎯'}
+                                            {cargo === 'Técnico' && '🔧'}
+                                            {cargo === 'Estivador' && '📦'}
+                                        </div>
+                                        <h3 className="text-xl font-bold text-gray-800 mb-2">
+                                            {cargo}
+                                        </h3>
+                                        <p className="text-sm text-gray-600">
+                                            Clique para iniciar a avaliação
+                                        </p>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Tela de Avaliação (código mantido do anterior)
+        function AvaliacaoScreen({ userData, cargo, respostas, onResposta, onFinalizar, onVoltar, salvando }) {
+            const [categoriaAtual, setCategoriaAtual] = useState(0);
+
+            const calcularProgresso = () => {
+                const totalPerguntas = cargo.categorias.reduce(
+                    (acc, cat) => acc + cat.perguntas.length, 0
+                );
+                const respondidas = Object.keys(respostas).length;
+                return Math.round((respondidas / totalPerguntas) * 100);
+            };
+
+            const calcularPontuacaoAtual = () => {
+                return Object.values(respostas).reduce((acc, val) => acc + val, 0);
+            };
+
+            const todasRespondidas = () => {
+                const totalPerguntas = cargo.categorias.reduce(
+                    (acc, cat) => acc + cat.perguntas.length, 0
+                );
+                return Object.keys(respostas).length === totalPerguntas;
+            };
+
+            const categoriaAtualObj = cargo.categorias[categoriaAtual];
+
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    <div className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 py-4">
+                            <div className="flex justify-between items-center mb-4">
+                                <div>
+                                    <h2 className="text-xl font-bold text-gray-800">{userData.nome}</h2>
+                                    <p className="text-sm text-gray-600">{cargo.nome} - {userData.empresa} - {userData.loja}</p>
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-2xl font-bold text-purple-600">
+                                        {calcularPontuacaoAtual()}/100
+                                    </div>
+                                    <div className="text-sm text-gray-600">Pontuação Atual</div>
+                                </div>
+                            </div>
+                            
+                            <div className="relative pt-1">
+                                <div className="flex mb-2 items-center justify-between">
+                                    <div className="text-xs font-semibold inline-block text-purple-600">
+                                        {calcularProgresso()}% Completo
+                                    </div>
+                                </div>
+                                <div className="overflow-hidden h-2 mb-4 text-xs flex rounded bg-purple-200">
+                                    <div
+                                        style={{ width: `${calcularProgresso()}%` }}
+                                        className="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-purple-600 transition-all duration-500"
+                                    ></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-white border-b">
+                        <div className="max-w-7xl mx-auto px-4 py-3">
+                            <div className="flex space-x-2 overflow-x-auto">
+                                {cargo.categorias.map((cat, index) => (
+                                    <button
+                                        key={index}
+                                        onClick={() => setCategoriaAtual(index)}
+                                        className={`px-4 py-2 rounded-lg whitespace-nowrap transition-all ${
+                                            categoriaAtual === index
+                                                ? 'bg-purple-600 text-white'
+                                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                        }`}
+                                    >
+                                        {cat.nome} ({cat.peso}pts)
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="max-w-4xl mx-auto px-4 py-8">
+                        <div className="bg-white rounded-xl card-shadow p-8">
+                            <h3 className="text-2xl font-bold text-gray-800 mb-6">
+                                {categoriaAtualObj.nome}
+                            </h3>
+
+                            <div className="space-y-8">
+                                {categoriaAtualObj.perguntas.map((pergunta) => (
+                                    <div key={pergunta.id} className="border-b pb-6 last:border-b-0">
+                                        <p className="text-lg font-medium text-gray-800 mb-4">
+                                            {pergunta.texto}
+                                        </p>
+                                        <div className="space-y-3">
+                                            {pergunta.opcoes.map((opcao, oIndex) => {
+                                                const isSelected = respostas[pergunta.id] === opcao.pontos;
+                                                return (
+                                                    <label
+                                                        key={oIndex}
+                                                        className={`flex items-center p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                                                            isSelected
+                                                                ? 'border-purple-600 bg-purple-50'
+                                                                : 'border-gray-200 hover:border-purple-300'
+                                                        }`}
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name={pergunta.id}
+                                                            checked={isSelected}
+                                                            onChange={() => onResposta(pergunta.id, opcao.pontos)}
+                                                            className="w-5 h-5 text-purple-600"
+                                                        />
+                                                        <span className="ml-3 flex-1 text-gray-700">
+                                                            {opcao.texto}
+                                                        </span>
+                                                        <span className={`ml-2 px-3 py-1 rounded-full text-sm font-semibold ${
+                                                            isSelected
+                                                                ? 'bg-purple-600 text-white'
+                                                                : 'bg-gray-100 text-gray-600'
+                                                        }`}>
+                                                            {opcao.pontos} pts
+                                                        </span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex justify-between mt-8">
+                            <button
+                                onClick={onVoltar}
+                                className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                            >
+                                ← Voltar
+                            </button>
+                            
+                            <div className="flex space-x-4">
+                                {categoriaAtual > 0 && (
+                                    <button
+                                        onClick={() => setCategoriaAtual(categoriaAtual - 1)}
+                                        className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                                    >
+                                        ← Categoria Anterior
+                                    </button>
+                                )}
+                                
+                                {categoriaAtual < cargo.categorias.length - 1 ? (
+                                    <button
+                                        onClick={() => setCategoriaAtual(categoriaAtual + 1)}
+                                        className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                                    >
+                                        Próxima Categoria →
+                                    </button>
+                                ) : (
+                                    <button
+                                        onClick={onFinalizar}
+                                        disabled={!todasRespondidas() || salvando}
+                                        className={`px-8 py-3 rounded-lg font-semibold transition ${
+                                            todasRespondidas() && !salvando
+                                                ? 'bg-green-600 text-white hover:bg-green-700'
+                                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                        }`}
+                                    >
+                                        {salvando ? '⏳ Salvando...' : todasRespondidas() ? '✓ Finalizar Avaliação' : 'Responda todas as perguntas'}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Tela de Resultado (código mantido do anterior)
+        function ResultadoScreen({ userData, cargo, pontuacao, onNovaAvaliacao, onSair }) {
+            const getClassificacao = (pontos) => {
+                if (pontos >= 90) return { nivel: 'SENIOR', cor: 'text-green-600', bg: 'bg-green-50' };
+                if (pontos >= 75) return { nivel: 'PLENO', cor: 'text-blue-600', bg: 'bg-blue-50' };
+                if (pontos >= 60) return { nivel: 'JUNIOR', cor: 'text-yellow-600', bg: 'bg-yellow-50' };
+                return { nivel: 'OJT', cor: 'text-gray-600', bg: 'bg-gray-50' };
+            };
+
+            const classificacao = getClassificacao(pontuacao);
+
+            return (
+                <div className="min-h-screen gradient-bg flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl card-shadow p-8 w-full max-w-2xl">
+                        <div className="text-center mb-8">
+                            <div className="text-6xl mb-4">🎉</div>
+                            <h1 className="text-3xl font-bold text-gray-800 mb-2">
+                                Avaliação Concluída!
+                            </h1>
+                            <p className="text-gray-600">
+                                Sua avaliação foi salva com sucesso
+                            </p>
+                        </div>
+
+                        <div className="bg-gray-50 rounded-xl p-6 mb-8">
+                            <div className="grid grid-cols-2 gap-6">
+                                <div>
+                                    <p className="text-sm text-gray-600 mb-1">Colaborador</p>
+                                    <p className="text-lg font-semibold text-gray-800">{userData.nome}</p>
+                                </div>
+                                <div>
+                                    <p className="text-sm text-gray-600 mb-1">Empresa</p>
+                                    <p className="text-lg font-semibold text-gray-800">{userData.empresa}</p>
+                                </div>
+                                <div>
+                                    <p className="text-sm text-gray-600 mb-1">Loja</p>
+                                    <p className="text-lg font-semibold text-gray-800">{userData.loja}</p>
+                                </div>
+                                <div>
+                                    <p className="text-sm text-gray-600 mb-1">Zona</p>
+                                    <p className="text-lg font-semibold text-gray-800">{userData.zona}</p>
+                                </div>
+                                <div className="col-span-2">
+                                    <p className="text-sm text-gray-600 mb-1">Cargo Avaliado</p>
+                                    <p className="text-lg font-semibold text-gray-800">{userData.cargo}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className={`${classificacao.bg} rounded-xl p-8 mb-8 text-center`}>
+                            <p className="text-sm text-gray-600 mb-2">PONTUAÇÃO FINAL</p>
+                            <div className="text-6xl font-bold text-gray-800 mb-4">
+                                {pontuacao}<span className="text-3xl text-gray-500">/100</span>
+                            </div>
+                            <div className={`inline-block px-6 py-3 rounded-full ${classificacao.cor} font-bold text-xl`}>
+                                CLASSIFICAÇÃO: {classificacao.nivel}
+                            </div>
+                        </div>
+
+                        <div className="bg-blue-50 border-l-4 border-blue-600 p-4 mb-8">
+                            <p className="text-sm text-blue-800">
+                                <strong>📌 Importante:</strong> Seus resultados foram salvos com data e hora automáticas. Você não poderá realizar esta avaliação novamente.
+                            </p>
+                        </div>
+
+                        <div className="flex space-x-4">
+                            <button
+                                onClick={onNovaAvaliacao}
+                                className="flex-1 px-6 py-3 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700 transition"
+                            >
+                                Nova Avaliação (outro colaborador)
+                            </button>
+                            <button
+                                onClick={onSair}
+                                className="flex-1 px-6 py-3 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition"
+                            >
+                                Voltar ao Menu
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<PDIApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
